@@ -5,113 +5,116 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DS Training Portal</title>
 <style>
-  body{font-family:Arial,Helvetica,sans-serif;display:flex;justify-content:center;align-items:center;height:100vh;background:#f5f6fa;margin:0}
-  .card{background:#fff;padding:22px;border-radius:10px;box-shadow:0 6px 24px rgba(16,24,40,.08);width:100%;max-width:560px}
-  h2{margin:0 0 8px}
-  select,input{width:100%;padding:10px;border:1px solid #e2e8f0;border-radius:8px;margin-top:8px;font-size:15px}
-  .row{display:flex;gap:10px;margin-top:12px}
-  button{padding:10px 14px;border-radius:8px;border:0;background:#1a73e8;color:white;cursor:pointer;font-weight:600}
-  .error{color:#b00020;margin-top:10px}
-  pre{background:#f7f7f7;padding:8px;border-radius:6px;overflow:auto}
-  .small{font-size:13px;color:#555}
+  body{font-family:Arial,Helvetica,sans-serif;display:flex;justify-content:center;align-items:flex-start;padding-top:40px;background:#f5f6fa;margin:0}
+  .card{background:#fff;padding:24px;border-radius:12px;box-shadow:0 6px 26px rgba(0,0,0,0.08);width:100%;max-width:520px}
+  h2{margin:0 0 12px;font-size:22px;font-weight:700}
+  select,input{width:100%;padding:12px;border:1px solid #d0d5dd;border-radius:10px;margin-top:8px;font-size:15px}
+  .row{display:flex;gap:10px;margin-top:16px}
+  button{padding:12px 16px;border-radius:10px;border:0;background:#0066ff;color:white;cursor:pointer;font-weight:600;font-size:15px}
+  button.secondary{background:#f2f4f7;color:#1d2939;border:1px solid #d0d5dd}
+  .error{color:#b00020;margin-top:10px;font-size:14px}
+  .small{font-size:13px;color:#556}
 </style>
 </head>
 
 <body>
 <div class="card">
-  <h2>Training Portal</h2>
-  <div class="small">Select or enter your DS ID — the page loads the DS list live from your sheet.</div>
+  <h2>DS Training Portal</h2>
+  <p style="color:#475467;font-size:14px;margin-top:4px;">Enter or select your DS ID to open your assigned training video</p>
 
-  <label style="margin-top:12px;font-weight:600">Pick DS ID</label>
+  <label style="margin-top:16px;font-weight:600;font-size:14px;">Pick DS ID</label>
   <select id="dsList"><option>Loading...</option></select>
 
-  <div style="text-align:center;color:#888;margin:10px 0">— OR —</div>
+  <div style="text-align:center;color:#888;margin:12px 0;font-size:13px;">— OR —</div>
 
-  <label style="font-weight:600">Type DS ID</label>
-  <input id="dsInput" placeholder="e.g. AH20621ITD3161">
+  <label style="font-weight:600;font-size:14px;">Type DS ID</label>
+  <input id="dsInput" placeholder="Enter DS ID (e.g. AH20621ITD3161)">
 
   <div class="row">
     <button id="goBtn">Go</button>
-    <button id="openNew" style="background:#e9ecef;color:#111;border:1px solid #dcdcdc">Open in new tab</button>
+    <button class="secondary" id="openNew">Open in new tab</button>
   </div>
 
   <div id="msg" class="error"></div>
-
-  <hr style="margin:14px 0">
-
-  <div class="small">CSV URL:</div>
-  <pre id="csvUrl">https://docs.google.com/spreadsheets/d/e/2PACX-1vQB7QkAvVE74rSbMuTXD1xs5XzqKl76w99BjugpIEpvSPU6JmSBVIbv__4ih5aI1rmF4bmOaGckI4ZO/pub?gid=301012613&single=true&output=csv</pre>
-
-  <div class="small">Fetch status:</div>
-  <span id="fetchStatus">idle</span>
-
-  <div class="small">Preview:</div>
-  <pre id="preview">none</pre>
-
-  <div class="small">Console:</div>
-  <pre id="consoleOut">none</pre>
+  <div class="small" style="margin-top:10px;color:#7a8696">If the site says "Failed to load DS list" open the CSV URL directly in a browser to confirm it is publicly accessible.</div>
 </div>
 
 <script>
-const CSV_URL = document.getElementById('csvUrl').textContent.trim();
+/* --- set the published CSV (must be the CSV output link) --- */
+const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQB7QkAvVE74rSbMuTXD1xs5XzqKl76w99BjugpIEpvSPU6JmSBVIbv__4ih5aI1rmF4bmOaGckI4ZO/pub?gid=301012613&single=true&output=csv";
 
+/* DOM references */
 const dsList = document.getElementById('dsList');
 const dsInput = document.getElementById('dsInput');
 const goBtn = document.getElementById('goBtn');
 const openNew = document.getElementById('openNew');
 const msg = document.getElementById('msg');
-const fetchStatus = document.getElementById('fetchStatus');
-const preview = document.getElementById('preview');
-const consoleOut = document.getElementById('consoleOut');
 
-function log(t){ if(consoleOut.textContent=="none") consoleOut.textContent=""; consoleOut.textContent+=t+"\n"; }
-
+/* simple CSV parse (handles basic CSV rows) */
 function parseCSV(text){
-  const rows = text.split("\n").map(r=>r.split(","));
-  return rows;
+  return text.split(/\r?\n/).map(r => {
+    // naive split but fine where Wistia URLs have no unescaped newlines
+    const cols = [];
+    let cur = '', inQuotes = false;
+    for (let i=0;i<r.length;i++){
+      const ch = r[i];
+      if (ch === '"' ) {
+        if (inQuotes && r[i+1] === '"') { cur += '"'; i++; continue; }
+        inQuotes = !inQuotes;
+        continue;
+      }
+      if (!inQuotes && ch === ',') { cols.push(cur); cur=''; continue; }
+      cur += ch;
+    }
+    cols.push(cur);
+    return cols;
+  });
 }
 
 async function loadCSV(){
-  fetchStatus.textContent="Fetching…";
+  msg.textContent = "";
+  dsList.innerHTML = '<option>Loading...</option>';
   try {
-    const res = await fetch(CSV_URL);
+    const res = await fetch(CSV_URL, {cache: "no-store"});
+    if (!res.ok) throw new Error('HTTP ' + res.status);
     const text = await res.text();
     const rows = parseCSV(text);
-    if(rows[0][0].toUpperCase().includes("DS")) rows.shift();
-    const mapping={};
-    rows.forEach(r=>{
-      const id=r[0]?.trim();
-      const url=r[1]?.trim();
-      if(id) mapping[id]=url;
+    // drop header if present
+    if (rows.length && rows[0][0] && /DS/i.test(rows[0][0])) rows.shift();
+
+    const mapping = {};
+    rows.forEach(r => {
+      const id = (r[0]||'').trim();
+      const url = (r[1]||'').trim();
+      if (id) mapping[id] = url;
     });
-    window.mapping=mapping;
-    dsList.innerHTML='<option value="">Select DS ID</option>';
-    Object.keys(mapping).forEach(id=>{
-      const o=document.createElement('option');
-      o.value=id;
-      o.textContent=id;
-      dsList.appendChild(o);
+
+    window.mapping = mapping;
+    dsList.innerHTML = '<option value="">Select DS ID</option>';
+    Object.keys(mapping).sort().forEach(id => {
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = id;
+      dsList.appendChild(opt);
     });
-    preview.textContent=JSON.stringify(rows.slice(0,5),null,2);
-    fetchStatus.textContent="Loaded "+Object.keys(mapping).length+" rows";
-  } catch(e){
-    log(e);
-    fetchStatus.textContent="Error loading";
+  } catch (err) {
+    console.error('CSV load error', err);
+    msg.textContent = 'Failed to load DS list. Check CSV publish URL and that the sheet is public.';
   }
 }
 
-function go(openNewTab){
-  msg.textContent="";
-  const id=dsInput.value.trim()||dsList.value;
-  if(!id){ msg.textContent="Enter/select DS ID"; return; }
-  const url=window.mapping[id];
-  if(!url){ msg.textContent="DS ID not found"; return; }
-  if(openNewTab) window.open(url,"_blank");
-  else window.location.href=url;
+function openLink(newTab){
+  msg.textContent = '';
+  const id = (dsInput.value || '').trim() || dsList.value;
+  if (!id) { msg.textContent = 'Please enter or select a DS ID.'; return; }
+  const url = window.mapping && window.mapping[id];
+  if (!url) { msg.textContent = 'DS ID not found.'; return; }
+  if (newTab) window.open(url, '_blank', 'noopener');
+  else window.location.href = url;
 }
 
-goBtn.onclick=()=>go(false);
-openNew.onclick=()=>go(true);
+goBtn.addEventListener('click', () => openLink(false));
+openNew.addEventListener('click', () => openLink(true));
 
 loadCSV();
 </script>
