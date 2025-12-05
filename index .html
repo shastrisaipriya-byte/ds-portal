@@ -1,0 +1,120 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DS Training Portal</title>
+<style>
+  body{font-family:Arial,Helvetica,sans-serif;display:flex;justify-content:center;align-items:center;height:100vh;background:#f5f6fa;margin:0}
+  .card{background:#fff;padding:22px;border-radius:10px;box-shadow:0 6px 24px rgba(16,24,40,.08);width:100%;max-width:560px}
+  h2{margin:0 0 8px}
+  select,input{width:100%;padding:10px;border:1px solid #e2e8f0;border-radius:8px;margin-top:8px;font-size:15px}
+  .row{display:flex;gap:10px;margin-top:12px}
+  button{padding:10px 14px;border-radius:8px;border:0;background:#1a73e8;color:white;cursor:pointer;font-weight:600}
+  .error{color:#b00020;margin-top:10px}
+  pre{background:#f7f7f7;padding:8px;border-radius:6px;overflow:auto}
+  .small{font-size:13px;color:#555}
+</style>
+</head>
+
+<body>
+<div class="card">
+  <h2>Training Portal</h2>
+  <div class="small">Select or enter your DS ID — the page loads the DS list live from your sheet.</div>
+
+  <label style="margin-top:12px;font-weight:600">Pick DS ID</label>
+  <select id="dsList"><option>Loading...</option></select>
+
+  <div style="text-align:center;color:#888;margin:10px 0">— OR —</div>
+
+  <label style="font-weight:600">Type DS ID</label>
+  <input id="dsInput" placeholder="e.g. AH20621ITD3161">
+
+  <div class="row">
+    <button id="goBtn">Go</button>
+    <button id="openNew" style="background:#e9ecef;color:#111;border:1px solid #dcdcdc">Open in new tab</button>
+  </div>
+
+  <div id="msg" class="error"></div>
+
+  <hr style="margin:14px 0">
+
+  <div class="small">CSV URL:</div>
+  <pre id="csvUrl">https://docs.google.com/spreadsheets/d/e/2PACX-1vQB7QkAvVE74rSbMuTXD1xs5XzqKl76w99BjugpIEpvSPU6JmSBVIbv__4ih5aI1rmF4bmOaGckI4ZO/pub?gid=301012613&single=true&output=csv</pre>
+
+  <div class="small">Fetch status:</div>
+  <span id="fetchStatus">idle</span>
+
+  <div class="small">Preview:</div>
+  <pre id="preview">none</pre>
+
+  <div class="small">Console:</div>
+  <pre id="consoleOut">none</pre>
+</div>
+
+<script>
+const CSV_URL = document.getElementById('csvUrl').textContent.trim();
+
+const dsList = document.getElementById('dsList');
+const dsInput = document.getElementById('dsInput');
+const goBtn = document.getElementById('goBtn');
+const openNew = document.getElementById('openNew');
+const msg = document.getElementById('msg');
+const fetchStatus = document.getElementById('fetchStatus');
+const preview = document.getElementById('preview');
+const consoleOut = document.getElementById('consoleOut');
+
+function log(t){ if(consoleOut.textContent=="none") consoleOut.textContent=""; consoleOut.textContent+=t+"\n"; }
+
+function parseCSV(text){
+  const rows = text.split("\n").map(r=>r.split(","));
+  return rows;
+}
+
+async function loadCSV(){
+  fetchStatus.textContent="Fetching…";
+  try {
+    const res = await fetch(CSV_URL);
+    const text = await res.text();
+    const rows = parseCSV(text);
+    if(rows[0][0].toUpperCase().includes("DS")) rows.shift();
+    const mapping={};
+    rows.forEach(r=>{
+      const id=r[0]?.trim();
+      const url=r[1]?.trim();
+      if(id) mapping[id]=url;
+    });
+    window.mapping=mapping;
+    dsList.innerHTML='<option value="">Select DS ID</option>';
+    Object.keys(mapping).forEach(id=>{
+      const o=document.createElement('option');
+      o.value=id;
+      o.textContent=id;
+      dsList.appendChild(o);
+    });
+    preview.textContent=JSON.stringify(rows.slice(0,5),null,2);
+    fetchStatus.textContent="Loaded "+Object.keys(mapping).length+" rows";
+  } catch(e){
+    log(e);
+    fetchStatus.textContent="Error loading";
+  }
+}
+
+function go(openNewTab){
+  msg.textContent="";
+  const id=dsInput.value.trim()||dsList.value;
+  if(!id){ msg.textContent="Enter/select DS ID"; return; }
+  const url=window.mapping[id];
+  if(!url){ msg.textContent="DS ID not found"; return; }
+  if(openNewTab) window.open(url,"_blank");
+  else window.location.href=url;
+}
+
+goBtn.onclick=()=>go(false);
+openNew.onclick=()=>go(true);
+
+loadCSV();
+</script>
+
+</body>
+</html>
